@@ -1,0 +1,19 @@
+import { Request, Response } from 'express';
+import { approvalService } from '../services/approval.service';
+import { success } from '../../../shared/utils/response';
+
+export class ApprovalController {
+  pending = async (req: Request, res: Response) => {
+    await approvalService.pending(req.auth!.user, req.query as never, res);
+  };
+
+  decide = async (req: Request, res: Response) => {
+    success(res, await approvalService.decide(Number(req.params.id), req.body, req.auth!.user));
+  };
+
+  detail = async (req: Request, res: Response) => {
+    success(res, await approvalService.detail(Number(req.params.id)));
+  };
+}
+
+export const approvalController = new ApprovalController();

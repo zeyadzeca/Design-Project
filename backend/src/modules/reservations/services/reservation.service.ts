@@ -1,0 +1,187 @@
+import { badRequest, conflict, forbidden, notFound } from '../../../shared/errors/AppError';
+import { paginated } from '../../../shared/utils/response';
+import { assertReservationTransition, ReservationStatus } from '../../../shared/patterns/state';
+import { getReservationStrategy } from '../../../shared/patterns/strategy';
+import { eventBus } from '../../../shared/patterns/observer';
+import { notificationService } from '../../../shared/services/notification.service';
+import { resourceService } from '../../resources/services/resource.service';
+import { eligibilityService } from '../../eligibility/services/eligibility.service';
+import { approvalService } from '../../approvals/services/approval.service';
+import { reservationRepository } from '../repositories/reservation.repository';
+import { AvailabilityQuery, CreateReservationInput, ReservationQuery, UpdateReservationInput } from '../dto/reservation.dto';
+import { AuthUser } from '../../../shared/interfaces/auth';
+import { Response } from 'express';
+
+export class ReservationService {
+  async availability(query: AvailabilityQuery) {
+    const details = await resourceService.getDetails(query.resourceId);
+    const conflicts = await reservationRepository.getConflicts(query.resourceId, query.startDateTime, query.endDateTime);
+    const maintenance = details.maintenance.filter((period) =>
+      new Date(period.StartDateTime) < query.endDateTime && new Date(period.EndDateTime) > query.startDateTime
+    );
+
+    let bookable = true;
+    let bookableReason: string | null = null;
+    try {
+      await resourceService.assertBookable(query.resourceId, query.startDateTime, query.endDateTime);
+    } catch (error) {
+      bookable = false;
+      bookableReason = error instanceof Error ? error.message : 'Resource is not bookable';
+    }
+
+    return {
+      resource: details,
+      requested: query,
+      available: bookable && conflicts.length === 0 && maintenance.length === 0,
+      bookable,
+      bookableReason,
+      conflicts,
+      maintenanceConflicts: maintenance
+    };
+  }
+
+  async createConfirmed(user: AuthUser, input: CreateReservationInput, requiresApproval: boolean) {
+    if (input.idempotencyKey) {
+      const existing = await reservationRepository.getByIdempotencyKey(input.idempotencyKey);
+      if (existing) return existing;
+    }
+
+    const details = await resourceService.getDetails(input.resourceId);
+    const parent = details.ParentResourceID ? await resourceService.getDetails(details.ParentResourceID) : null;
+    getReservationStrategy(details.ResourceType).validate({
+      resource: details,
+      parentResource: parent,
+      attendeeCount: input.attendeeCount
+    });
+
+    const status: ReservationStatus = requiresApproval ? 'PENDING_APPROVAL' : 'APPROVED';
+    const reservationId = await reservationRepository.create(
+      { ...input, userId: user.userId, status },
+      user.userId
+    );
+    const reservation = await reservationRepository.getById(reservationId);
+
+    if (requiresApproval) {
+      await approvalService.createForReservation(reservationId, user.userId);
+      await notificationService.create({
+        userId: user.userId,
+        reservationId,
+        notificationType: 'RESERVATION_SUBMITTED',
+        title: 'Reservation submitted for approval',
+        message: `Reservation ${reservation?.ReservationCode} is waiting for approval.`
+      });
+    } else {
+      await notificationService.create({
+        userId: user.userId,
+        reservationId,
+        notificationType: 'RESERVATION_CONFIRMED',
+        title: 'Reservation confirmed',
+        message: `Reservation ${reservation?.ReservationCode} has been confirmed.`
+      });
+    }
+
+    return reservation;
+  }
+
+  async update(reservationId: number, input: UpdateReservationInput, user: AuthUser) {
+    const reservation = await reservationRepository.getById(reservationId);
+    if (!reservation) throw notFound('Reservation not found');
+    this.assertCanModify(reservation.UserID, user);
+    if (!['PENDING_APPROVAL', 'APPROVED'].includes(reservation.Status)) {
+      throw badRequest(`Reservation cannot be updated while ${reservation.Status}`);
+    }
+
+    const start = input.startDateTime ?? reservation.StartDateTime;
+    const end = input.endDateTime ?? reservation.EndDateTime;
+    if (end <= start) throw badRequest('End date/time must be after start date/time');
+
+    const eligibility = await eligibilityService.checkEligibility({
+      userId: reservation.UserID,
+      resourceId: reservation.ResourceID,
+      startDateTime: start,
+      endDateTime: end,
+      attendeeCount: input.attendeeCount ?? reservation.AttendeeCount
+    });
+    if (!eligibility.eligible) {
+      throw badRequest(eligibility.reasons.join(' '));
+    }
+    await resourceService.assertBookable(reservation.ResourceID, start, end);
+    await reservationRepository.update(reservationId, input, user.userId);
+    return reservationRepository.getById(reservationId);
+  }
+
+  async cancel(reservationId: number, reason: string | null | undefined, user: AuthUser) {
+    const reservation = await reservationRepository.getById(reservationId);
+    if (!reservation) throw notFound('Reservation not found');
+    this.assertCanModify(reservation.UserID, user);
+    assertReservationTransition(reservation.Status, 'CANCELLED');
+    await reservationRepository.setStatus(reservationId, 'CANCELLED', user.userId, reason);
+    await notificationService.create({
+      userId: reservation.UserID,
+      reservationId,
+      notificationType: 'RESERVATION_CANCELLED',
+      title: 'Reservation cancelled',
+      message: `Reservation ${reservation.ReservationCode} was cancelled.`
+    });
+    await eventBus.emit('reservation.cancelled', reservation);
+    return reservationRepository.getById(reservationId);
+  }
+
+  async myReservations(userId: number, query: ReservationQuery, res: Response) {
+    const result = await reservationRepository.listMine(userId, query);
+    paginated(res, result.rows, query.page, query.pageSize, result.total);
+  }
+
+  async allReservations(query: ReservationQuery, res: Response) {
+    const result = await reservationRepository.listAll(query);
+    paginated(res, result.rows, query.page, query.pageSize, result.total);
+  }
+
+  async history(reservationId: number) {
+    const reservation = await reservationRepository.getById(reservationId);
+    if (!reservation) throw notFound('Reservation not found');
+    return reservationRepository.history(reservationId);
+  }
+
+  async checkIn(input: { reservationId?: number; qrToken?: string | null; notes?: string | null }, user: AuthUser) {
+    let reservation = input.reservationId ? await reservationRepository.getById(input.reservationId) : null;
+    if (!reservation && input.qrToken) {
+      reservation = await reservationRepository.getByCode(input.qrToken);
+    }
+    if (!reservation) throw notFound('Reservation not found');
+    if (reservation.UserID !== user.userId && !user.roles.includes('ADMIN') && !user.permissions.includes('checkins.manage')) {
+      throw forbidden('You can only check in to your own reservations');
+    }
+    if (reservation.Status !== 'APPROVED') {
+      throw badRequest(`Reservation must be APPROVED before check-in; current status is ${reservation.Status}`);
+    }
+
+    const checkInId = await reservationRepository.createCheckIn(reservation.ReservationID, user.userId, input.qrToken ? 'QR' : 'MANUAL', input.notes);
+    await reservationRepository.setStatus(reservation.ReservationID, 'CHECKED_IN', user.userId, 'Checked in');
+    return { checkInId, reservation: await reservationRepository.getById(reservation.ReservationID) };
+  }
+
+  async markNoShow(reservationId: number, user: AuthUser) {
+    const reservation = await reservationRepository.getById(reservationId);
+    if (!reservation) throw notFound('Reservation not found');
+    this.assertCanModify(reservation.UserID, user);
+    assertReservationTransition(reservation.Status, 'NO_SHOW');
+    await reservationRepository.setStatus(reservationId, 'NO_SHOW', user.userId, 'Marked as no-show');
+    await notificationService.create({
+      userId: reservation.UserID,
+      reservationId,
+      notificationType: 'RESERVATION_NO_SHOW',
+      title: 'Marked as no-show',
+      message: `Reservation ${reservation.ReservationCode} was marked as a no-show.`
+    });
+    return reservationRepository.getById(reservationId);
+  }
+
+  private assertCanModify(ownerId: number, user: AuthUser) {
+    if (ownerId !== user.userId && !user.roles.includes('ADMIN') && !user.permissions.includes('reservations.manage-all')) {
+      throw forbidden('You can only modify your own reservations');
+    }
+  }
+}
+
+export const reservationService = new ReservationService();
