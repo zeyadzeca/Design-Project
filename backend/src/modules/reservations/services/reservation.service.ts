@@ -105,7 +105,7 @@ export class ReservationService {
     if (!eligibility.eligible) {
       throw badRequest(eligibility.reasons.join(' '));
     }
-
+    // blocking time changes for approved reservations that require approval
     const timeChanged =
       start.getTime() !== reservation.StartDateTime.getTime() ||
       end.getTime() !== reservation.EndDateTime.getTime();
@@ -115,7 +115,7 @@ export class ReservationService {
 
 
     await resourceService.assertBookable(reservation.ResourceID, start, end);
-    // check number of attendees
+    // check number of attendees 
     const details = await resourceService.getDetails(reservation.ResourceID);
     const parent = details.ParentResourceID ? await resourceService.getDetails(details.ParentResourceID) : null;
     getReservationStrategy(details.ResourceType).validate({
