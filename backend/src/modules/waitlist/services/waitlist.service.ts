@@ -33,19 +33,33 @@ export class WaitlistService {
   }
 
   async my(user: AuthUser, query: WaitlistQuery) {
-    await waitlistRepository.expireOffers();
+    await this.processExpiredOffers();
     return waitlistRepository.listForUser(user.userId, query.status);
   }
 
+  async processExpiredOffers() {
+    const expired = await waitlistRepository.expireOffers();
+    for (const entry of expired) {
+      await notificationService.create({
+        userId: entry.UserID,
+        notificationType: 'WAITLIST_OFFER_EXPIRED',
+        title: 'Waitlist offer expired',
+        message: 'You did not respond in time, so the slot was offered to the next person in the queue.'
+      });
+      await this.offerNext(entry.WaitlistID);
+    }
+    return expired.length;
+  }
+
   async get(waitlistId: number) {
-    await waitlistRepository.expireOffers();
+    await this.processExpiredOffers();
     const waitlist = await waitlistRepository.getWaitlist(waitlistId);
     if (!waitlist) throw notFound('Waitlist not found');
     return { waitlist, entries: await waitlistRepository.listEntries(waitlistId) };
   }
 
   async respond(entryId: number, input: RespondWaitlistInput, user: AuthUser) {
-    await waitlistRepository.expireOffers();
+    await this.processExpiredOffers();
     const entry = await waitlistRepository.getEntry(entryId);
     if (!entry) throw notFound('Waitlist entry not found');
     if (entry.UserID !== user.userId && !user.roles.includes('ADMIN')) {
