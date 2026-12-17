@@ -14,5 +14,10 @@
     "build": "npm --prefix backend run build && npm --prefix frontend run build",
     "db:test": "npm --prefix backend run db:test",
     "db:seed": "npm --prefix backend run db:seed"
+  },
+  "allowScripts": {
+    "esbuild@0.23.1": true,
+    "esbuild@0.21.5": true,
+    "msnodesqlv8@6.3.0": true
   }
 }
