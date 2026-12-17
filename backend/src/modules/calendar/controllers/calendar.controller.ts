@@ -1,26 +1,38 @@
 import { Request, Response } from 'express';
-import { calendarService } from '../services/calendar.service';
+import { calendarReportsFacade as facade } from '../services/calendar-reports.facade';
 import { success } from '../../../shared/utils/response';
 
 export class CalendarController {
   events = async (req: Request, res: Response) => {
-    success(res, await calendarService.events(req.query as never, req.auth!.user));
+    success(res, await facade.getCalendar(req.query as never, req.auth!.user));
   };
 
-  exportIcs = async (req: Request, res: Response) => {
-    const ics = await calendarService.exportIcs(req.query as never, req.auth!.user);
-    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="reservations.ics"');
-    res.send(ics);
+  providers = async (_req: Request, res: Response) => {
+    success(res, facade.providers());
   };
 
-  importEvents = async (req: Request, res: Response) => {
-    success(res, await calendarService.importEvents(req.body, req.auth!.user), undefined, 201);
+  exportCalendar = async (req: Request, res: Response) => {
+    const result = await facade.exportCalendar(req.query as never, req.auth!.user);
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
+    res.send(result.body);
   };
 
-  utilization = async (req: Request, res: Response) => {
-    success(res, await calendarService.utilization(req.query as never));
+  importCalendar = async (req: Request, res: Response) => {
+    success(res, await facade.importCalendar(req.body, req.auth!.user), undefined, 201);
   };
+
+  syncHistory = async (req: Request, res: Response) => {
+    success(res, await facade.syncHistory(req.auth!.user));
+  };
+
+  summary = async (req: Request, res: Response) => success(res, await facade.dashboard(req.query as never));
+  utilization = async (req: Request, res: Response) => success(res, await facade.utilization(req.query as never));
+  mostBooked = async (req: Request, res: Response) => success(res, await facade.mostBooked(req.query as never));
+  cancellations = async (req: Request, res: Response) => success(res, await facade.cancellations(req.query as never));
+  noShows = async (req: Request, res: Response) => success(res, await facade.noShows(req.query as never));
+  saveSnapshot = async (req: Request, res: Response) => success(res, await facade.saveUtilizationSnapshot(req.body), undefined, 201);
+  snapshots = async (req: Request, res: Response) => success(res, await facade.utilizationSnapshots(req.query as never));
 }
 
 export const calendarController = new CalendarController();
