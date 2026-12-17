@@ -155,3 +155,11 @@ export const waitlistService = new WaitlistService();
 eventBus.on('reservation.cancelled', async (payload) => {
   await waitlistService.handleReservationCancelled(payload as ReservationRecord);
 });
+
+
+// Reservation released by the auto-release job (no-show): offer the slot only if it has not ended yet
+eventBus.on('reservation.released', async (payload) => {
+  const reservation = payload as ReservationRecord;
+  if (new Date(reservation.EndDateTime) <= new Date()) return;
+  await waitlistService.handleReservationCancelled(reservation);
+});
