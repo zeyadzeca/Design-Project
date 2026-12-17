@@ -106,6 +106,15 @@ export class ReservationService {
       throw badRequest(eligibility.reasons.join(' '));
     }
     await resourceService.assertBookable(reservation.ResourceID, start, end);
+    // check number of attendees
+    const details = await resourceService.getDetails(reservation.ResourceID);
+    const parent = details.ParentResourceID ? await resourceService.getDetails(details.ParentResourceID) : null;
+    getReservationStrategy(details.ResourceType).validate({
+      resource: details,
+      parentResource: parent,
+      attendeeCount: input.attendeeCount ?? reservation.AttendeeCount
+    });
+
     await reservationRepository.update(reservationId, input, user.userId);
     return reservationRepository.getById(reservationId);
   }
