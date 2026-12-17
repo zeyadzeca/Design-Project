@@ -17,6 +17,7 @@ export interface ApprovalContext {
   step: ApprovalStepContext;
   approver: AuthUser;
   previousStepsApproved: boolean;
+   comments?: string | null;
 }
 
 export interface ApprovalHandler {
@@ -54,6 +55,17 @@ export class RoleApprovalHandler implements ApprovalHandler {
     }
   }
 }
+export class SafetyApprovalHandler implements ApprovalHandler {
+  readonly name = 'safety';
+  constructor(private readonly safetyRoleName: string = 'STAFF') {}
+
+  async handle({ step, comments }: ApprovalContext) {
+    if (step.RequiredRoleName !== this.safetyRoleName) return;
+    if (!comments || comments.trim().length < 5) {
+      throw badRequest('Laboratory safety decisions require a safety note in the comments (at least 5 characters)');
+    }
+  }
+}
 
 export class ApprovalChain {
   private handlers: ApprovalHandler[] = [];
@@ -72,4 +84,7 @@ export class ApprovalChain {
 
 export function createApprovalChain(): ApprovalChain {
   return new ApprovalChain().add(new SequenceApprovalHandler()).add(new RoleApprovalHandler());
+}
+export function createLaboratoryApprovalChain(): ApprovalChain {
+  return createApprovalChain().add(new SafetyApprovalHandler());
 }
