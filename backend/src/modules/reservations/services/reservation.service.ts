@@ -105,6 +105,15 @@ export class ReservationService {
     if (!eligibility.eligible) {
       throw badRequest(eligibility.reasons.join(' '));
     }
+
+    const timeChanged =
+      start.getTime() !== reservation.StartDateTime.getTime() ||
+      end.getTime() !== reservation.EndDateTime.getTime();
+    if (reservation.Status === 'APPROVED' && eligibility.requiresApproval && timeChanged) {
+      throw badRequest('This resource needs approval. Cancel and book again to change the time.');
+    }
+
+
     await resourceService.assertBookable(reservation.ResourceID, start, end);
     // check number of attendees
     const details = await resourceService.getDetails(reservation.ResourceID);
