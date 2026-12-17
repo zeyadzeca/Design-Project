@@ -40,9 +40,9 @@ export class ReservationController {
   all = async (req: Request, res: Response) => {
     await reservationService.allReservations(req.query as never, res);
   };
-
+ // added the id parameter to the history method to allow fetching the history of a specific reservation
   history = async (req: Request, res: Response) => {
-    success(res, await reservationService.history(Number(req.params.id)));
+    success(res, await reservationService.history(Number(req.params.id), req.auth!.user));
   };
 
   checkIn = async (req: Request, res: Response) => {

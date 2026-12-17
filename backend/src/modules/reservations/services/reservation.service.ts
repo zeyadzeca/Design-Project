@@ -154,10 +154,12 @@ export class ReservationService {
     const result = await reservationRepository.listAll(query);
     paginated(res, result.rows, query.page, query.pageSize, result.total);
   }
-
-  async history(reservationId: number) {
+  // restricting history access to the owner of the reservation or an admin user
+  
+  async history(reservationId: number, user: AuthUser) {
     const reservation = await reservationRepository.getById(reservationId);
     if (!reservation) throw notFound('Reservation not found');
+    this.assertCanModify(reservation.UserID, user);
     return reservationRepository.history(reservationId);
   }
 
