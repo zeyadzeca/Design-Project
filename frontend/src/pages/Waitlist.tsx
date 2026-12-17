@@ -1,6 +1,21 @@
 import { FormEvent, useEffect, useState } from 'react';
 import api, { errorMessage } from '../services/api';
-import { Badge, Button, Card, EmptyState, ErrorBox, FieldGrid, Input, Spinner } from '../components/ui';
+import { Badge, Button, Card, EmptyState, ErrorBox, Input, Spinner } from '../components/ui';
+
+function Countdown({ to }: { to: string }) {
+  const remaining = () => Math.max(0, new Date(to).getTime() - Date.now());
+  const [left, setLeft] = useState(remaining);
+  useEffect(() => {
+    const timer = setInterval(() => setLeft(remaining()), 1000);
+    return () => clearInterval(timer);
+  }, [to]);
+  const minutes = Math.floor(left / 60000);
+  const seconds = Math.floor((left % 60000) / 1000);
+  return <span className="font-mono font-semibold">{minutes}:{String(seconds).padStart(2, '0')}</span>;
+}
+
+const statusTone = (status: string) =>
+  status === 'OFFERED' ? 'amber' : status === 'ACCEPTED' ? 'green' : status === 'EXPIRED' ? 'red' : status === 'WAITING' ? 'blue' : 'slate';
 
 export function WaitlistPage() {
   const [rows, setRows] = useState<any[]>([]);
@@ -9,13 +24,17 @@ export function WaitlistPage() {
   const [form, setForm] = useState({ resourceId: '', start: '', end: '' });
   const [resources, setResources] = useState<any[]>([]);
 
-  const load = () => {
-    setLoading(true); setError('');
+  const load = (silent = false) => {
+    if (!silent) setLoading(true);
+    setError('');
     api.get('/waitlists/my').then((r) => setRows(r.data.data)).catch((e) => setError(errorMessage(e))).finally(() => setLoading(false));
   };
+
   useEffect(() => {
     load();
     api.get('/resources', { params: { pageSize: 100, isActive: true, resourceType: undefined } }).then((r) => setResources(r.data.data)).catch(() => {});
+    const timer = setInterval(() => load(true), 15000);
+    return () => clearInterval(timer);
   }, []);
 
   const join = async (event: FormEvent) => {
@@ -27,7 +46,7 @@ export function WaitlistPage() {
   };
 
   const respond = async (entryId: number, decision: 'ACCEPTED' | 'DECLINED') => {
-    try { await api.post(`/waitlists/entries/${entryId}/respond`, { decision }); load(); }
+    try { await api.post(`/waitlists/entries/${entryId}/respond`, { decision }); load(); window.dispatchEvent(new Event('notifications:changed')); }
     catch (e) { setError(errorMessage(e)); }
   };
 
@@ -52,10 +71,14 @@ export function WaitlistPage() {
       <ErrorBox message={error} />
       {loading ? <Spinner /> : rows.length === 0 ? <EmptyState title="No waitlist entries" /> : (
         <div className="space-y-3">{rows.map((row) => (
-          <Card key={row.WaitlistEntryID} title={`${row.ResourceName} — ${new Date(row.DesiredStartDateTime).toLocaleString()}`}>
+          <Card key={row.WaitlistEntryID} title={`${row.ResourceName} - ${new Date(row.DesiredStartDateTime).toLocaleString()}`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="text-sm text-slate-600">Queue position {row.QueuePosition} • Joined {new Date(row.JoinedAt).toLocaleString()}</div>
-              <div className="flex items-center gap-2"><Badge tone={row.Status === 'OFFERED' ? 'amber' : row.Status === 'ACCEPTED' ? 'green' : 'slate'}>{row.Status}</Badge>
+              <div className="text-sm text-slate-600">
+                {row.Status === 'WAITING' && <>Queue position <b>{row.QueuePosition}</b> • </>}
+                {row.Status === 'OFFERED' && row.OfferExpiresAt && <>Offer expires in <Countdown to={row.OfferExpiresAt} /> • </>}
+                Joined {new Date(row.JoinedAt).toLocaleString()}
+              </div>
+              <div className="flex items-center gap-2"><Badge tone={statusTone(row.Status)}>{row.Status}</Badge>
                 {row.Status === 'OFFERED' && <><Button onClick={() => respond(row.WaitlistEntryID, 'ACCEPTED')}>Accept</Button><Button variant="secondary" onClick={() => respond(row.WaitlistEntryID, 'DECLINED')}>Decline</Button></>}
                 {['WAITING', 'OFFERED'].includes(row.Status) && <Button variant="ghost" onClick={() => leave(row.WaitlistEntryID)}>Leave</Button>}
               </div>

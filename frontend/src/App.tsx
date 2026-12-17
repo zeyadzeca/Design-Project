@@ -11,6 +11,8 @@ import { WaitlistPage } from './pages/Waitlist';
 import { CalendarPage } from './pages/Calendar';
 import { AdminPage } from './pages/Admin';
 import { ProfilePage } from './pages/Profile';
+import { CheckInPage } from './pages/CheckIn';
+import { NotificationsPage } from './pages/Notifications';
 
 function Protected({ children }: { children: JSX.Element }) {
   const { user, loading } = useAuth();
@@ -38,6 +40,8 @@ export default function App() {
         <Route path="/resources/:id" element={<ResourceDetailPage />} />
         <Route path="/reservations" element={<ReservationsPage />} />
         <Route path="/waitlist" element={<WaitlistPage />} />
+        <Route path="/checkin" element={<CheckInPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/approvals" element={<Protected><ApprovalsPage /></Protected>} />
         <Route path="/admin" element={<AdminOnly><AdminPage /></AdminOnly>} />

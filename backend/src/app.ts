@@ -14,6 +14,7 @@ import { approvalRoutes } from './modules/approvals/routes/approval.routes';
 import { waitlistRoutes } from './modules/waitlist/routes/waitlist.routes';
 import { calendarRoutes, reportRoutes } from './modules/calendar/routes/calendar.routes';
 import { notificationRoutes } from './modules/notifications/routes/notification.routes';
+import { checkInExtraRoutes } from './modules/checkin/routes/checkin.routes';
 
 export function createApp() {
   const app = express();
@@ -37,6 +38,7 @@ export function createApp() {
   app.use('/api/resources', resourceRoutes);
   app.use('/api/reservations', reservationRoutes);
   app.use('/api/checkins', checkInRoutes);
+  app.use('/api/checkins', checkInExtraRoutes);
   app.use('/api/approvals', approvalRoutes);
   app.use('/api/waitlists', waitlistRoutes);
   app.use('/api/calendar', calendarRoutes);
