@@ -6,6 +6,13 @@ export class ApprovalController {
   pending = async (req: Request, res: Response) => {
     await approvalService.pending(req.auth!.user, req.query as never, res);
   };
+    history = async (req: Request, res: Response) => {
+    await approvalService.history(req.auth!.user, req.query as never, res);
+  };
+
+  timeline = async (req: Request, res: Response) => {
+    success(res, await approvalService.timelineForReservation(Number(req.params.reservationId), req.auth!.user));
+  };
 
   decide = async (req: Request, res: Response) => {
     success(res, await approvalService.decide(Number(req.params.id), req.body, req.auth!.user));
