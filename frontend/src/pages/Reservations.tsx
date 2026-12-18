@@ -36,6 +36,11 @@ export function ReservationsPage() {
     catch (e) { setError(errorMessage(e)); }
   };
 
+  const complete = async (id: number) => {
+    try { await api.post(`/reservations/${id}/complete`); setNotice('Reservation completed.'); load(); }
+    catch (e) { setError(errorMessage(e)); }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between"><div><h1 className="text-2xl font-bold text-navy-900">My reservations</h1><p className="text-sm text-slate-500">Create reservations from the resource catalog</p></div>
@@ -50,8 +55,7 @@ export function ReservationsPage() {
             <td className="py-2 font-mono text-xs">{r.ReservationCode}</td><td>{r.ResourceName || r.ResourceID}</td>
             <td>{new Date(r.StartDateTime).toLocaleString()} → {new Date(r.EndDateTime).toLocaleString()}</td>
             <td className="max-w-[220px] truncate">{r.Purpose || '—'}</td><td><Badge tone={r.Status === 'APPROVED' ? 'green' : r.Status === 'REJECTED' || r.Status === 'CANCELLED' ? 'red' : 'amber'}>{r.Status}</Badge></td>
-            <td className="text-right space-x-1">{r.Status === 'APPROVED' && <Button variant="ghost" onClick={() => checkIn(r.ReservationID)}>Check in</Button>}{r.Status === 'APPROVED' && <Button variant="ghost" onClick={() => noShow(r.ReservationID)}>No-show</Button>}{['PENDING_APPROVAL','APPROVED'].includes(r.Status) && <Button variant="ghost" onClick={() => cancel(r.ReservationID)}>Cancel</Button>}</td>
-          </tr>)}</tbody>
+            <td className="text-right space-x-1">{r.allowedTransitions?.includes('CHECKED_IN') && <Button variant="ghost" onClick={() => checkIn(r.ReservationID)}>Check in</Button>}{r.allowedTransitions?.includes('NO_SHOW') && <Button variant="ghost" onClick={() => noShow(r.ReservationID)}>No-show</Button>}{r.allowedTransitions?.includes('COMPLETED') && <Button variant="ghost" onClick={() => complete(r.ReservationID)}>Complete</Button>}{r.allowedTransitions?.includes('CANCELLED') && <Button variant="ghost" onClick={() => cancel(r.ReservationID)}>Cancel</Button>}</td>          </tr>)}</tbody>
         </table></div></Card>
       )}
       <div className="flex items-center justify-between text-sm text-slate-500"><span>{total} reservations</span><div className="flex gap-2"><Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button><Button variant="secondary" disabled={rows.length < 20} onClick={() => setPage(page + 1)}>Next</Button></div></div>

@@ -18,6 +18,7 @@ reservationRoutes.patch('/:id', requirePermission('reservations.manage-own', 're
 reservationRoutes.delete('/:id', requirePermission('reservations.manage-own', 'reservations.manage-all'), validateBody(cancelReservationSchema), asyncHandler(reservationController.cancel));
 reservationRoutes.get('/:id/history', requirePermission('reservations.manage-own', 'reservations.manage-all'), asyncHandler(reservationController.history));
 reservationRoutes.post('/:id/no-show', requirePermission('reservations.manage-own', 'reservations.manage-all'), asyncHandler(reservationController.noShow));
+reservationRoutes.post('/:id/complete', requirePermission('reservations.manage-own', 'reservations.manage-all'), asyncHandler(reservationController.complete));
 
 checkInRoutes.use(authenticate);
 checkInRoutes.post('/', requirePermission('reservations.manage-own', 'checkins.manage'), validateBody(checkInSchema), asyncHandler(reservationController.checkIn));

@@ -52,6 +52,11 @@ export class ReservationController {
   noShow = async (req: Request, res: Response) => {
     success(res, await reservationService.markNoShow(Number(req.params.id), req.auth!.user));
   };
+
+  complete = async (req: Request, res: Response) => {
+    success(res, await reservationService.markComplete(Number(req.params.id), req.auth!.user));
+  };
+
 }
 
 export const reservationController = new ReservationController();

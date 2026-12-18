@@ -1,7 +1,6 @@
 import { badRequest, conflict, forbidden, notFound } from '../../../shared/errors/AppError';
 import { paginated } from '../../../shared/utils/response';
-import { assertReservationTransition, ReservationStatus } from '../../../shared/patterns/state';
-import { getReservationStrategy } from '../../../shared/patterns/strategy';
+import { assertReservationTransition, ReservationStatus, stateFor } from '../../../shared/patterns/state';import { getReservationStrategy } from '../../../shared/patterns/strategy';
 import { eventBus } from '../../../shared/patterns/observer';
 import { notificationService } from '../../../shared/services/notification.service';
 import { resourceService } from '../../resources/services/resource.service';
@@ -87,7 +86,7 @@ export class ReservationService {
     const reservation = await reservationRepository.getById(reservationId);
     if (!reservation) throw notFound('Reservation not found');
     this.assertCanModify(reservation.UserID, user);
-    if (!['PENDING_APPROVAL', 'APPROVED'].includes(reservation.Status)) {
+    if (!stateFor(reservation.Status).canModify) {
       throw badRequest(`Reservation cannot be updated while ${reservation.Status}`);
     }
 
@@ -145,17 +144,24 @@ export class ReservationService {
     return reservationRepository.getById(reservationId);
   }
 
+  private withState<T extends { Status: string }>(rows: T[]) {
+  return rows.map((r) => {
+    const state = stateFor(r.Status);
+    return { ...r, allowedTransitions: state.allowedTransitions, canModify: state.canModify };
+  });
+}
+
   async myReservations(userId: number, query: ReservationQuery, res: Response) {
     const result = await reservationRepository.listMine(userId, query);
-    paginated(res, result.rows, query.page, query.pageSize, result.total);
+    paginated(res, this.withState(result.rows), query.page, query.pageSize, result.total);
   }
 
   async allReservations(query: ReservationQuery, res: Response) {
     const result = await reservationRepository.listAll(query);
-    paginated(res, result.rows, query.page, query.pageSize, result.total);
+    paginated(res, this.withState(result.rows), query.page, query.pageSize, result.total);
   }
   // restricting history access to the owner of the reservation or an admin user
-  
+
   async history(reservationId: number, user: AuthUser) {
     const reservation = await reservationRepository.getById(reservationId);
     if (!reservation) throw notFound('Reservation not found');
@@ -196,6 +202,17 @@ export class ReservationService {
     });
     return reservationRepository.getById(reservationId);
   }
+
+
+  async markComplete(reservationId: number, user: AuthUser) {
+    const reservation = await reservationRepository.getById(reservationId);
+    if (!reservation) throw notFound('Reservation not found');
+    this.assertCanModify(reservation.UserID, user);
+    assertReservationTransition(reservation.Status, 'COMPLETED');
+    await reservationRepository.setStatus(reservationId, 'COMPLETED', user.userId, 'Marked as completed');
+    return reservationRepository.getById(reservationId);
+  }
+
 
   private assertCanModify(ownerId: number, user: AuthUser) {
     if (ownerId !== user.userId && !user.roles.includes('ADMIN') && !user.permissions.includes('reservations.manage-all')) {
