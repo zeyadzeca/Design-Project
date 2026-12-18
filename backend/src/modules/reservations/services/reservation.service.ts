@@ -82,6 +82,13 @@ export class ReservationService {
     return reservation;
   }
 
+  // helper function to get busy slots for a resource within a given time range
+  async busySlots(query: AvailabilityQuery) {
+    const rows = await reservationRepository.getConflicts(query.resourceId, query.startDateTime, query.endDateTime);
+    return rows.map((r) => ({ startDateTime: r.StartDateTime, endDateTime: r.EndDateTime, status: r.Status }));
+  }
+
+
   async update(reservationId: number, input: UpdateReservationInput, user: AuthUser) {
     const reservation = await reservationRepository.getById(reservationId);
     if (!reservation) throw notFound('Reservation not found');

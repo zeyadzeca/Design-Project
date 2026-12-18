@@ -9,6 +9,10 @@ export class ReservationController {
     success(res, await reservationService.availability(req.query as never));
   };
 
+  busySlots = async (req: Request, res: Response) => {
+    success(res, await reservationService.busySlots(req.query as never));
+  };
+
   create = async (req: Request, res: Response) => {
     const result = await reservationProxy.create(req.auth!.user, req.body);
     if (result.blocked) {

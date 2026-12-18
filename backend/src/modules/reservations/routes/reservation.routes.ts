@@ -11,6 +11,7 @@ export const checkInRoutes = Router();
 
 reservationRoutes.use(authenticate);
 reservationRoutes.get('/availability', requirePermission('reservations.create', 'reservations.manage-own', 'reservations.manage-all'), validateQuery(availabilityQuerySchema), asyncHandler(reservationController.availability));
+reservationRoutes.get('/availability/slots', requirePermission('reservations.create', 'reservations.manage-own', 'reservations.manage-all'), validateQuery(availabilityQuerySchema), asyncHandler(reservationController.busySlots));
 reservationRoutes.post('/', requirePermission('reservations.create'), validateBody(createReservationSchema), asyncHandler(reservationController.create));
 reservationRoutes.get('/my', requirePermission('reservations.manage-own'), validateQuery(reservationQuerySchema), asyncHandler(reservationController.my));
 reservationRoutes.get('/', requirePermission('reservations.manage-all'), validateQuery(reservationQuerySchema), asyncHandler(reservationController.all));

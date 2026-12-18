@@ -1,3 +1,4 @@
+import { AvailabilityCalendar } from '../components/AvailabilityCalendar';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { errorMessage } from '../services/api';
@@ -30,8 +31,7 @@ export function ResourceCatalogPage() {
   const [tree, setTree] = useState<ResourceNode[]>([]);
   const [rows, setRows] = useState<ResourceNode[]>([]);
   const [total, setTotal] = useState(0);
-  const [filters, setFilters] = useState({ search: '', resourceType: '', isAccessible: '', isActive: 'true', page: 1 });
-  const [loading, setLoading] = useState(true);
+  const [filters, setFilters] = useState({ search: '', resourceType: '', isAccessible: '', isActive: 'true', availableFrom: '', availableTo: '', capacityMin: '', page: 1 });  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -45,6 +45,11 @@ export function ResourceCatalogPage() {
     if (filters.resourceType) params.resourceType = filters.resourceType;
     if (filters.isAccessible) params.isAccessible = filters.isAccessible === 'true';
     if (filters.isActive) params.isActive = filters.isActive === 'true';
+    if (filters.availableFrom && filters.availableTo) {
+      params.availableFrom = new Date(filters.availableFrom).toISOString();
+      params.availableTo = new Date(filters.availableTo).toISOString();
+    }
+    if (filters.capacityMin) params.capacityMin = Number(filters.capacityMin);
     api.get('/resources', { params }).then((r) => { setRows(r.data.data); setTotal(r.data.meta?.total || 0); })
       .catch((e) => setError(errorMessage(e))).finally(() => setLoading(false));
   }, [filters]);
@@ -72,8 +77,10 @@ export function ResourceCatalogPage() {
               <Select value={filters.isActive} onChange={(e) => setFilters({ ...filters, isActive: e.target.value, page: 1 })}>
                 <option value="true">Active</option><option value="false">Inactive</option><option value="">All statuses</option>
               </Select>
-              <Button variant="secondary" onClick={() => setFilters({ search: '', resourceType: '', isAccessible: '', isActive: 'true', page: 1 })}>Reset</Button>
-            </div>
+              <Button variant="secondary" onClick={() => setFilters({ search: '', resourceType: '', isAccessible: '', isActive: 'true', availableFrom: '', availableTo: '', capacityMin: '', page: 1 })}>Reset</Button>
+              <Input label="Free from" type="datetime-local" value={filters.availableFrom} onChange={(e) => setFilters({ ...filters, availableFrom: e.target.value, page: 1 })} />
+              <Input label="Free until" type="datetime-local" value={filters.availableTo} onChange={(e) => setFilters({ ...filters, availableTo: e.target.value, page: 1 })} />
+              <Input label="Min capacity" type="number" min={1} value={filters.capacityMin} onChange={(e) => setFilters({ ...filters, capacityMin: e.target.value, page: 1 })} />            </div>
           </Card>
           <ErrorBox message={error} />
           {loading ? <Spinner /> : rows.length === 0 ? <EmptyState title="No resources match" /> : (
@@ -192,6 +199,7 @@ export function ResourceDetailPage() {
           </Card>
         </div>
         <div className="space-y-6">
+          {resource.ResourceType !== 'BUILDING' && <AvailabilityCalendar resourceId={resource.ResourceID} />}
           {resource.ResourceType !== 'BUILDING' && hasPermission('reservations.create') && (
             <Card title="Make reservation">
               <div className="space-y-3">
