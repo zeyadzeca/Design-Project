@@ -1,8 +1,8 @@
 import { badRequest, conflict, notFound } from '../../../shared/errors/AppError';
 import { paginated } from '../../../shared/utils/response';
 import { resourceRepository } from '../repositories/resource.repository';
-import { buildResource } from './resource-builder';
-import { buildResourceTree, ResourceNode } from './resource-composite';
+import { buildResource } from './ResourceBuilder(BuilderDesignPattern)';
+import { buildResourceTree, ResourceNode } from './ResourceTree(CompositeDesignPattern)';
 import {
   FeatureInput,
   MaintenanceInput,

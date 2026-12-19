@@ -1,4 +1,4 @@
-import { database } from '../../../database/db';
+import { database } from '../../../database/DatabaseManager(SingletonDesignPattern)';
 import { FeatureInput, MaintenanceInput, OperatingHoursInput, ResourceInput, ResourceQuery, UpdateMaintenanceInput, UpdateResourceInput } from '../dto/resource.dto';
 import { MaintenancePeriodRecord, OperatingHoursRecord, ResourceFeatureRecord, ResourceRecord } from '../entities/resource.entity';
 

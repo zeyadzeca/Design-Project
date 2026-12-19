@@ -1,5 +1,5 @@
-import { badRequest } from '../errors/AppError';
-import { ResourceRecord } from '../../modules/resources/entities/resource.entity';
+import { badRequest } from '../../../shared/errors/AppError';
+import { ResourceRecord } from '../../resources/entities/resource.entity';
 
 export interface ReservationStrategyContext {
   resource: ResourceRecord;

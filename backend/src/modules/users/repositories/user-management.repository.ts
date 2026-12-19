@@ -1,4 +1,4 @@
-import { database } from '../../../database/db';
+import { database } from '../../../database/DatabaseManager(SingletonDesignPattern)';
 import { UserSummary } from '../../auth/entities/user.entity';
 import { ListUsersQuery, UpdateUserInput } from '../dto/user.dto';
 

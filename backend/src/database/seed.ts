@@ -1,5 +1,5 @@
-import { config } from '../config';
-import { database } from './db';
+import { config } from '../config/AppConfig(SingletonDesignPattern)';
+import { database } from './DatabaseManager(SingletonDesignPattern)';
 import { hashPassword } from '../shared/utils/password';
 
 async function main() {

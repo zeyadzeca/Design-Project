@@ -9,8 +9,11 @@ import { ReservationsPage } from './pages/Reservations';
 import { ApprovalsPage } from './pages/Approvals';
 import { WaitlistPage } from './pages/Waitlist';
 import { CalendarPage } from './pages/Calendar';
+import { ReportsPage } from './pages/Reports';
 import { AdminPage } from './pages/Admin';
 import { ProfilePage } from './pages/Profile';
+import { CheckInPage } from './pages/CheckIn';
+import { NotificationsPage } from './pages/Notifications';
 
 function Protected({ children }: { children: JSX.Element }) {
   const { user, loading } = useAuth();
@@ -22,6 +25,12 @@ function Protected({ children }: { children: JSX.Element }) {
 function AdminOnly({ children }: { children: JSX.Element }) {
   const { hasPermission } = useAuth();
   if (!hasPermission('users.view', 'trainings.manage', 'eligibility.manage')) return <Navigate to="/dashboard" replace />;
+  return children;
+}
+
+function ReportsOnly({ children }: { children: JSX.Element }) {
+  const { hasPermission } = useAuth();
+  if (!hasPermission('reports.view')) return <Navigate to="/dashboard" replace />;
   return children;
 }
 
@@ -38,7 +47,10 @@ export default function App() {
         <Route path="/resources/:id" element={<ResourceDetailPage />} />
         <Route path="/reservations" element={<ReservationsPage />} />
         <Route path="/waitlist" element={<WaitlistPage />} />
+        <Route path="/checkin" element={<CheckInPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
+        <Route path="/reports" element={<ReportsOnly><ReportsPage /></ReportsOnly>} />
         <Route path="/approvals" element={<Protected><ApprovalsPage /></Protected>} />
         <Route path="/admin" element={<AdminOnly><AdminPage /></AdminOnly>} />
         <Route path="/profile" element={<ProfilePage />} />

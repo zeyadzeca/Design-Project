@@ -43,6 +43,8 @@ export interface Reservation {
   ResourceName?: string;
   ResourceType?: string;
   UserName?: string;
+  allowedTransitions?: string[];
+  canModify?: boolean;
 }
 
 export interface ApiError {

@@ -1,4 +1,4 @@
-import { database } from './db';
+import { database } from './DatabaseManager(SingletonDesignPattern)';
 
 async function main() {
   const rows = await database.query<{ DatabaseName: string }>('SELECT DB_NAME() AS DatabaseName');

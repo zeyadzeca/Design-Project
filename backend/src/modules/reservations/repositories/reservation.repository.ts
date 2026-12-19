@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { database } from '../../../database/db';
+import { database } from '../../../database/DatabaseManager(SingletonDesignPattern)';
 import { CreateReservationInput, ReservationQuery, UpdateReservationInput } from '../dto/reservation.dto';
 import { ReservationRecord, ReservationSummary } from '../entities/reservation.entity';
 import { conflict } from '../../../shared/errors/AppError';

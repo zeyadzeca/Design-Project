@@ -1,4 +1,4 @@
-import { database } from '../../../database/db';
+import { database } from '../../../database/DatabaseManager(SingletonDesignPattern)';
 
 export class ApprovalRepository {
   async createRequest(reservationId: number): Promise<number> {
@@ -62,19 +62,92 @@ export class ApprovalRepository {
     );
   }
 
-  async pendingForUser(userId: number, roleIds: number[]) {
+    async pendingForUser(userId: number, roleIds: number[]) {
     const roleList = roleIds.length ? roleIds.join(',') : '0';
     return database.query(
-      `SELECT v.*, r.RoleName AS RequiredRoleName
+      `SELECT v.*, r.RoleName AS RequiredRoleName, ar.SubmittedAt
        FROM vwPendingApprovals v
+       JOIN ApprovalRequests ar ON ar.ApprovalRequestID = v.ApprovalRequestID
        LEFT JOIN Roles r ON r.RoleID = v.RequiredRoleID
        WHERE v.StepStatus = 'PENDING'
+         AND v.StepOrder = ar.CurrentStepOrder
+         AND v.UserID <> @userId
          AND (v.AssignedApproverID IS NULL OR v.AssignedApproverID = @userId)
          AND (v.RequiredRoleID IS NULL OR v.RequiredRoleID IN (${roleList}))
        ORDER BY v.StartDateTime`,
       { userId }
     );
   }
+
+  async historyForUser(userId: number, seeAll: boolean, offset: number, pageSize: number) {
+    const where = '(@seeAll = 1 OR a.ActionBy = @userId)';
+    const rows = await database.query(
+      `SELECT a.ApprovalActionID, a.ActionType, a.Comments, a.ActionAt, a.ActionBy,
+              ab.FirstName + ' ' + ab.LastName AS ActionByName,
+              s.ApprovalStepID, s.StepOrder, rr.RoleName AS RequiredRoleName,
+              ar.ApprovalRequestID, ar.Status AS RequestStatus,
+              res.ReservationID, res.ReservationCode, res.Status AS ReservationStatus,
+              res.StartDateTime, res.EndDateTime,
+              ru.FirstName + ' ' + ru.LastName AS RequesterName, rs.ResourceName
+       FROM ApprovalActions a
+       JOIN ApprovalSteps s ON s.ApprovalStepID = a.ApprovalStepID
+       JOIN ApprovalRequests ar ON ar.ApprovalRequestID = s.ApprovalRequestID
+       JOIN Reservations res ON res.ReservationID = ar.ReservationID
+       JOIN Users ru ON ru.UserID = res.UserID
+       JOIN Users ab ON ab.UserID = a.ActionBy
+       JOIN Resources rs ON rs.ResourceID = res.ResourceID
+       LEFT JOIN Roles rr ON rr.RoleID = s.RequiredRoleID
+       WHERE ${where}
+       ORDER BY a.ActionAt DESC
+       OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY`,
+      { userId, seeAll: seeAll ? 1 : 0, offset, pageSize }
+    );
+    const totals = await database.query<{ Total: number }>(
+      `SELECT COUNT(*) AS Total FROM ApprovalActions a WHERE ${where}`,
+      { userId, seeAll: seeAll ? 1 : 0 }
+    );
+    return { rows, total: totals[0]?.Total || 0 };
+  }
+
+  async getActionsByRequest(approvalRequestId: number) {
+    return database.query(
+      `SELECT a.*, u.FirstName + ' ' + u.LastName AS ActionByName
+       FROM ApprovalActions a
+       JOIN ApprovalSteps s ON s.ApprovalStepID = a.ApprovalStepID
+       LEFT JOIN Users u ON u.UserID = a.ActionBy
+       WHERE s.ApprovalRequestID = @approvalRequestId
+       ORDER BY a.ActionAt`,
+      { approvalRequestId }
+    );
+  }
+
+  async addAction(stepId: number, actionBy: number, actionType: 'APPROVE' | 'REJECT' | 'REASSIGN' | 'COMMENT', comments: string | null) {
+    await database.query(
+      `INSERT INTO ApprovalActions (ApprovalStepID, ActionBy, ActionType, Comments)
+       VALUES (@stepId, @actionBy, @actionType, @comments)`,
+      { stepId, actionBy, actionType, comments }
+    );
+  }
+
+  async cancelRequest(requestId: number) {
+    await database.query(
+      "UPDATE ApprovalSteps SET Status = 'SKIPPED', DecisionAt = SYSUTCDATETIME() WHERE ApprovalRequestID = @requestId AND Status = 'PENDING'",
+      { requestId }
+    );
+    await database.query(
+      "UPDATE ApprovalRequests SET Status = 'CANCELLED', CompletedAt = SYSUTCDATETIME() WHERE ApprovalRequestID = @requestId AND Status = 'PENDING'",
+      { requestId }
+    );
+  }
+
+  async getCurrentPendingStep(approvalRequestId: number) {
+    const rows = await database.query(
+      "SELECT TOP 1 * FROM ApprovalSteps WHERE ApprovalRequestID = @approvalRequestId AND Status = 'PENDING' ORDER BY StepOrder",
+      { approvalRequestId }
+    );
+    return rows[0] || null;
+  }
+
 
   async decideStep(stepId: number, status: 'APPROVED' | 'REJECTED', comments: string | null, decidedBy: number) {
     await database.query(

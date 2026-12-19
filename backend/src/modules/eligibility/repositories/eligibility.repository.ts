@@ -1,4 +1,4 @@
-import { database } from '../../../database/db';
+import { database } from '../../../database/DatabaseManager(SingletonDesignPattern)';
 import { EligibilityRuleInput, UpdateEligibilityRuleInput } from '../dto/eligibility.dto';
 
 export class EligibilityRepository {

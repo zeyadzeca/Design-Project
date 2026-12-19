@@ -127,3 +127,9 @@ API docs (Swagger UI): http://localhost:4000/api/docs · Health: `GET /api/healt
 - Password reset is a placeholder workflow (no email infrastructure).
 - No-show marking is time/status based; there is no automated scheduler.
 - Times are stored/returned in UTC; the UI displays raw values.
+
+## Tests
+```
+cd backend && npm test      # 16 pattern/behavior tests (no database needed)
+```
+See `DESIGN_PATTERNS_INDEX.md` and `TESTING_REPORT.md`.

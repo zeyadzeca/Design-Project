@@ -1,6 +1,6 @@
 import sql from 'mssql/msnodesqlv8';
 import type { ConnectionPool, Request as SqlRequest, Transaction as SqlTransaction } from 'mssql';
-import { config } from '../config';
+import { config } from '../config/AppConfig(SingletonDesignPattern)';
 
 export type QueryParam = string | number | boolean | Date | null;
 

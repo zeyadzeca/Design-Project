@@ -1,8 +1,8 @@
 import { badRequest, conflict, forbidden, notFound } from '../../../shared/errors/AppError';
 import { paginated } from '../../../shared/utils/response';
-import { assertReservationTransition, ReservationStatus } from '../../../shared/patterns/state';
-import { getReservationStrategy } from '../../../shared/patterns/strategy';
-import { eventBus } from '../../../shared/patterns/observer';
+import { assertReservationTransition, ReservationStatus, stateFor } from './ReservationState(StateDesignPattern)';import { getReservationStrategy } from './ReservationStrategy(StrategyDesignPattern)';
+import { reservationMediator } from './ReservationMediator(MediatorDesignPattern)';
+import { ReservationMemento, mementoCaretaker } from './ReservationMemento(MementoDesignPattern)';
 import { notificationService } from '../../../shared/services/notification.service';
 import { resourceService } from '../../resources/services/resource.service';
 import { eligibilityService } from '../../eligibility/services/eligibility.service';
@@ -63,31 +63,26 @@ export class ReservationService {
 
     if (requiresApproval) {
       await approvalService.createForReservation(reservationId, user.userId);
-      await notificationService.create({
-        userId: user.userId,
-        reservationId,
-        notificationType: 'RESERVATION_SUBMITTED',
-        title: 'Reservation submitted for approval',
-        message: `Reservation ${reservation?.ReservationCode} is waiting for approval.`
-      });
+      await reservationMediator.notify({ type: 'reservation.submitted', userId: user.userId, reservationId, code: reservation?.ReservationCode ?? '' });
     } else {
-      await notificationService.create({
-        userId: user.userId,
-        reservationId,
-        notificationType: 'RESERVATION_CONFIRMED',
-        title: 'Reservation confirmed',
-        message: `Reservation ${reservation?.ReservationCode} has been confirmed.`
-      });
+      await reservationMediator.notify({ type: 'reservation.confirmed', userId: user.userId, reservationId, code: reservation?.ReservationCode ?? '' });
     }
 
     return reservation;
   }
 
+  // helper function to get busy slots for a resource within a given time range
+  async busySlots(query: AvailabilityQuery) {
+    const rows = await reservationRepository.getConflicts(query.resourceId, query.startDateTime, query.endDateTime);
+    return rows.map((r) => ({ startDateTime: r.StartDateTime, endDateTime: r.EndDateTime, status: r.Status }));
+  }
+
+
   async update(reservationId: number, input: UpdateReservationInput, user: AuthUser) {
     const reservation = await reservationRepository.getById(reservationId);
     if (!reservation) throw notFound('Reservation not found');
     this.assertCanModify(reservation.UserID, user);
-    if (!['PENDING_APPROVAL', 'APPROVED'].includes(reservation.Status)) {
+    if (!stateFor(reservation.Status).canModify) {
       throw badRequest(`Reservation cannot be updated while ${reservation.Status}`);
     }
 
@@ -105,9 +100,40 @@ export class ReservationService {
     if (!eligibility.eligible) {
       throw badRequest(eligibility.reasons.join(' '));
     }
+    // blocking time changes for approved reservations that require approval
+    const timeChanged =
+      start.getTime() !== reservation.StartDateTime.getTime() ||
+      end.getTime() !== reservation.EndDateTime.getTime();
+    if (reservation.Status === 'APPROVED' && eligibility.requiresApproval && timeChanged) {
+      throw badRequest('This resource needs approval. Cancel and book again to change the time.');
+    }
+
+
     await resourceService.assertBookable(reservation.ResourceID, start, end);
+    // check number of attendees 
+    const details = await resourceService.getDetails(reservation.ResourceID);
+    const parent = details.ParentResourceID ? await resourceService.getDetails(details.ParentResourceID) : null;
+    getReservationStrategy(details.ResourceType).validate({
+      resource: details,
+      parentResource: parent,
+      attendeeCount: input.attendeeCount ?? reservation.AttendeeCount
+    });
+
+    mementoCaretaker.save(ReservationMemento.capture(reservationId, {
+      startDateTime: reservation.StartDateTime,
+      endDateTime: reservation.EndDateTime,
+      purpose: reservation.Purpose ?? null,
+      attendeeCount: reservation.AttendeeCount
+    }));
     await reservationRepository.update(reservationId, input, user.userId);
     return reservationRepository.getById(reservationId);
+  }
+
+  /** Memento: restore the reservation to its state before the last modification (re-validated like any update). */
+  async undoLastUpdate(reservationId: number, user: AuthUser) {
+    const memento = mementoCaretaker.pop(reservationId);
+    if (!memento) throw badRequest('Nothing to undo for this reservation');
+    return this.update(reservationId, memento.getState(), user);
   }
 
   async cancel(reservationId: number, reason: string | null | undefined, user: AuthUser) {
@@ -123,23 +149,32 @@ export class ReservationService {
       title: 'Reservation cancelled',
       message: `Reservation ${reservation.ReservationCode} was cancelled.`
     });
-    await eventBus.emit('reservation.cancelled', reservation);
+    await reservationMediator.notify({ type: 'reservation.cancelled', reservation });
     return reservationRepository.getById(reservationId);
   }
 
+  private withState<T extends { Status: string }>(rows: T[]) {
+  return rows.map((r) => {
+    const state = stateFor(r.Status);
+    return { ...r, allowedTransitions: state.allowedTransitions, canModify: state.canModify };
+  });
+}
+
   async myReservations(userId: number, query: ReservationQuery, res: Response) {
     const result = await reservationRepository.listMine(userId, query);
-    paginated(res, result.rows, query.page, query.pageSize, result.total);
+    paginated(res, this.withState(result.rows), query.page, query.pageSize, result.total);
   }
 
   async allReservations(query: ReservationQuery, res: Response) {
     const result = await reservationRepository.listAll(query);
-    paginated(res, result.rows, query.page, query.pageSize, result.total);
+    paginated(res, this.withState(result.rows), query.page, query.pageSize, result.total);
   }
+  // restricting history access to the owner of the reservation or an admin user
 
-  async history(reservationId: number) {
+  async history(reservationId: number, user: AuthUser) {
     const reservation = await reservationRepository.getById(reservationId);
     if (!reservation) throw notFound('Reservation not found');
+    this.assertCanModify(reservation.UserID, user);
     return reservationRepository.history(reservationId);
   }
 
@@ -183,6 +218,17 @@ export class ReservationService {
     });
     return reservationRepository.getById(reservationId);
   }
+
+
+  async markComplete(reservationId: number, user: AuthUser) {
+    const reservation = await reservationRepository.getById(reservationId);
+    if (!reservation) throw notFound('Reservation not found');
+    this.assertCanModify(reservation.UserID, user);
+    assertReservationTransition(reservation.Status, 'COMPLETED');
+    await reservationRepository.setStatus(reservationId, 'COMPLETED', user.userId, 'Marked as completed');
+    return reservationRepository.getById(reservationId);
+  }
+
 
   private assertCanModify(ownerId: number, user: AuthUser) {
     if (ownerId !== user.userId && !user.roles.includes('ADMIN') && !user.permissions.includes('reservations.manage-all')) {

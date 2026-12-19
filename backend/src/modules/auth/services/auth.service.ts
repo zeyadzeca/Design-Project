@@ -1,6 +1,6 @@
 import { badRequest, conflict, unauthorized } from '../../../shared/errors/AppError';
 import { comparePassword, hashPassword } from '../../../shared/utils/password';
-import { signAccessToken } from '../../../shared/utils/jwt';
+import { signAccessToken } from './JwtTokenManager(SingletonDesignPattern)';
 import { userRepository } from '../repositories/user.repository';
 import { LoginInput, RegisterInput, UpdateProfileInput } from '../dto/auth.dto';
 import { notFound } from '../../../shared/errors/AppError';

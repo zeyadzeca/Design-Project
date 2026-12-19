@@ -1,4 +1,4 @@
-import { database } from '../../../database/db';
+import { database } from '../../../database/DatabaseManager(SingletonDesignPattern)';
 import { ListTrainingsQuery, TrainingInput, UpdateTrainingInput, AssignTrainingInput } from '../dto/training.dto';
 
 export class TrainingRepository {

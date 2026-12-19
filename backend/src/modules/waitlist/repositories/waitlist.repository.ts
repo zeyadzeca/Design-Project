@@ -1,4 +1,4 @@
-import { database } from '../../../database/db';
+import { database } from '../../../database/DatabaseManager(SingletonDesignPattern)';
 import { JoinWaitlistInput } from '../dto/waitlist.dto';
 
 export class WaitlistRepository {
@@ -132,9 +132,10 @@ export class WaitlistRepository {
   }
 
   async expireOffers() {
-    return database.query(
+    return database.query<{ WaitlistEntryID: number; WaitlistID: number; UserID: number }>(
       `UPDATE WaitlistEntries
        SET Status = 'EXPIRED', RespondedAt = SYSUTCDATETIME()
+       OUTPUT INSERTED.WaitlistEntryID, INSERTED.WaitlistID, INSERTED.UserID
        WHERE Status = 'OFFERED' AND OfferExpiresAt < SYSUTCDATETIME()`
     );
   }

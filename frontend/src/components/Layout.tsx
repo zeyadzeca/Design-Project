@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Button } from './ui';
+import { NotificationBell } from './NotificationBell';
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-navy-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`;
@@ -14,7 +15,9 @@ export function Layout() {
     { to: '/resources', label: 'Resources' },
     { to: '/reservations', label: 'Reservations' },
     { to: '/waitlist', label: 'Waitlist' },
+    { to: '/checkin', label: 'Check-in' },
     { to: '/calendar', label: 'Calendar' },
+    ...(hasPermission('reports.view') ? [{ to: '/reports', label: 'Reports' }] : []),
     ...(hasPermission('approvals.view') ? [{ to: '/approvals', label: 'Approvals' }] : []),
     ...(hasPermission('users.view', 'trainings.manage', 'eligibility.manage') ? [{ to: '/admin', label: 'Administration' }] : []),
     { to: '/profile', label: 'Profile' }
@@ -43,6 +46,7 @@ export function Layout() {
             <p className="text-sm font-medium text-slate-500">{user?.roles.join(', ') || 'User'}</p>
           </div>
           <div className="flex items-center gap-3">
+            <NotificationBell />
             <span className="hidden text-sm text-slate-600 sm:block">{user?.firstName} {user?.lastName}</span>
             <Button variant="secondary" onClick={() => { logout(); navigate('/login'); }}>Logout</Button>
           </div>

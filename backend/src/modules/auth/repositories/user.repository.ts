@@ -1,4 +1,4 @@
-import { database, QueryParam } from '../../../database/db';
+import { database, QueryParam } from '../../../database/DatabaseManager(SingletonDesignPattern)';
 import { UserRecord } from '../entities/user.entity';
 
 export class UserRepository {

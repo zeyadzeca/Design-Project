@@ -1,9 +1,9 @@
-import { AuthUser } from '../interfaces/auth';
-import { eligibilityService } from '../../modules/eligibility/services/eligibility.service';
-import { resourceService } from '../../modules/resources/services/resource.service';
-import { reservationService } from '../../modules/reservations/services/reservation.service';
-import { CreateReservationInput } from '../../modules/reservations/dto/reservation.dto';
-import { badRequest, forbidden } from '../errors/AppError';
+import { AuthUser } from '../../../shared/interfaces/auth';
+import { eligibilityService } from './eligibility.service';
+import { resourceService } from '../../resources/services/resource.service';
+import { reservationService } from '../../reservations/services/reservation.service';
+import { CreateReservationInput } from '../../reservations/dto/reservation.dto';
+import { badRequest, forbidden } from '../../../shared/errors/AppError';
 
 export class ReservationProxy {
   async create(user: AuthUser, input: CreateReservationInput) {

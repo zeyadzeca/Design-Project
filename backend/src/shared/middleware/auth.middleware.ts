@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { unauthorized } from '../errors/AppError';
-import { verifyAccessToken } from '../utils/jwt';
-import { database } from '../../database/db';
+import { verifyAccessToken } from '../../modules/auth/services/JwtTokenManager(SingletonDesignPattern)';
+import { database } from '../../database/DatabaseManager(SingletonDesignPattern)';
 import { AuthUser } from '../interfaces/auth';
 
 type AuthRow = {
