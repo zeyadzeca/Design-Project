@@ -17,6 +17,7 @@ export function Layout() {
     { to: '/waitlist', label: 'Waitlist' },
     { to: '/checkin', label: 'Check-in' },
     { to: '/calendar', label: 'Calendar' },
+    ...(hasPermission('reports.view') ? [{ to: '/reports', label: 'Reports' }] : []),
     ...(hasPermission('approvals.view') ? [{ to: '/approvals', label: 'Approvals' }] : []),
     ...(hasPermission('users.view', 'trainings.manage', 'eligibility.manage') ? [{ to: '/admin', label: 'Administration' }] : []),
     { to: '/profile', label: 'Profile' }
