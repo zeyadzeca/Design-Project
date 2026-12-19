@@ -13,6 +13,9 @@ export const createReservationSchema = z.object({
   purpose: z.string().trim().max(500).optional().nullable(),
   attendeeCount: z.number().int().min(1).max(1000).default(1),
   idempotencyKey: z.string().trim().max(100).optional().nullable()
+}).refine((data) => data.endDateTime > data.startDateTime, {
+  message: 'End date/time must be after start date/time',
+  path: ['endDateTime']
 });
 
 export const updateReservationSchema = z.object({

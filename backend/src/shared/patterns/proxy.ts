@@ -3,12 +3,15 @@ import { eligibilityService } from '../../modules/eligibility/services/eligibili
 import { resourceService } from '../../modules/resources/services/resource.service';
 import { reservationService } from '../../modules/reservations/services/reservation.service';
 import { CreateReservationInput } from '../../modules/reservations/dto/reservation.dto';
-import { forbidden } from '../errors/AppError';
+import { badRequest, forbidden } from '../errors/AppError';
 
 export class ReservationProxy {
   async create(user: AuthUser, input: CreateReservationInput) {
     if (!user.isActive) {
       throw forbidden('Account is inactive');
+    }
+    if (input.startDateTime <= new Date()) {
+      throw badRequest('Reservations cannot start in the past');
     }
 
     const eligibility = await eligibilityService.checkEligibility({

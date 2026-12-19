@@ -13,7 +13,10 @@ api.interceptors.request.use((config) => {
 
 export function errorMessage(error: unknown): string {
   const axiosError = error as AxiosError<{ error?: { message?: string; details?: unknown } }>;
-  return axiosError.response?.data?.error?.message || axiosError.message || 'Unexpected error';
+  if (!axiosError.response) {
+    return 'Cannot reach the server. Make sure the backend is running (npm run dev:backend).';
+  }
+  return axiosError.response.data?.error?.message || axiosError.message || 'Unexpected error';
 }
 
 export default api;

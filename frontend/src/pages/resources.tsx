@@ -220,8 +220,14 @@ export function ResourceAdminPage() {
   const [rows, setRows] = useState<ResourceNode[]>([]);
   const [tree, setTree] = useState<ResourceNode[]>([]);
   const [editing, setEditing] = useState<any>(null);
+  const [formType, setFormType] = useState('BUILDING');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+
+  const openEditor = (resource: any) => {
+    setFormType(resource.resourceType || resource.ResourceType || 'BUILDING');
+    setEditing(resource);
+  };
 
   const load = () => {
     setLoading(true);
@@ -231,18 +237,22 @@ export function ResourceAdminPage() {
   };
   useEffect(load, []);
 
-  const parents = useMemo(() => flatten(tree).filter((r) => r.ResourceType !== 'EQUIPMENT'), [tree]);
+  const parentOptions = useMemo(() => {
+    const wanted = formType === 'ROOM' ? 'BUILDING' : formType === 'EQUIPMENT' ? 'ROOM' : null;
+    return wanted ? flatten(tree).filter((r) => r.ResourceType === wanted) : [];
+  }, [tree, formType]);
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const type = String(form.get('resourceType'));
     const payload = {
-      parentResourceId: form.get('parentResourceId') ? Number(form.get('parentResourceId')) : null,
-      resourceType: form.get('resourceType'),
+      parentResourceId: type !== 'BUILDING' && form.get('parentResourceId') ? Number(form.get('parentResourceId')) : null,
+      resourceType: type,
       resourceCode: form.get('resourceCode'),
       resourceName: form.get('resourceName'),
       description: form.get('description') || null,
-      capacity: form.get('capacity') ? Number(form.get('capacity')) : null,
+      capacity: type === 'ROOM' && form.get('capacity') ? Number(form.get('capacity')) : null,
       locationDescription: form.get('locationDescription') || null,
       isAccessible: form.get('isAccessible') === 'on',
       isActive: form.get('isActive') === 'on'
@@ -262,14 +272,14 @@ export function ResourceAdminPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between"><div><h1 className="text-2xl font-bold text-navy-900">Resource management</h1><p className="text-sm text-slate-500">Create and maintain buildings, rooms, and equipment</p></div><Button onClick={() => setEditing({ resourceType: 'BUILDING', isAccessible: false, isActive: true })}>New resource</Button></div>
+      <div className="flex items-center justify-between"><div><h1 className="text-2xl font-bold text-navy-900">Resource management</h1><p className="text-sm text-slate-500">Create and maintain buildings, rooms, and equipment</p></div><Button onClick={() => openEditor({ resourceType: 'BUILDING', isAccessible: false, isActive: true })}>New resource</Button></div>
       <ErrorBox message={error} />
       {loading ? <Spinner /> : (
         <Card><div className="overflow-x-auto"><table className="w-full text-sm">
           <thead><tr className="text-left text-slate-400"><th className="py-2">Code</th><th>Name</th><th>Type</th><th>Capacity</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
           <tbody>{rows.map((r) => <tr key={r.ResourceID} className="border-t border-slate-100">
             <td className="py-2 font-mono text-xs">{r.ResourceCode}</td><td>{r.ResourceName}</td><td><Badge>{r.ResourceType}</Badge></td><td>{r.Capacity || '—'}</td><td>{r.IsActive ? <Badge tone="green">Active</Badge> : <Badge tone="red">Inactive</Badge>}</td>
-            <td className="text-right"><Button variant="ghost" onClick={() => setEditing(r)}>Edit</Button><Button variant="ghost" onClick={() => toggleActive(r)}>{r.IsActive ? 'Deactivate' : 'Activate'}</Button></td>
+            <td className="text-right"><Button variant="ghost" onClick={() => openEditor(r)}>Edit</Button><Button variant="ghost" onClick={() => toggleActive(r)}>{r.IsActive ? 'Deactivate' : 'Activate'}</Button></td>
           </tr>)}</tbody>
         </table></div></Card>
       )}
@@ -278,12 +288,14 @@ export function ResourceAdminPage() {
           <Card title={editing.ResourceID ? 'Edit resource' : 'New resource'}>
             <form onSubmit={save} className="w-[min(560px,90vw)] space-y-4">
               <FieldGrid>
-                <Select label="Type" name="resourceType" defaultValue={editing.resourceType || editing.ResourceType} required>
+                <Select label="Type" name="resourceType" defaultValue={editing.resourceType || editing.ResourceType} required onChange={(e) => setFormType(e.target.value)}>
                   <option value="BUILDING">Building</option><option value="ROOM">Room</option><option value="EQUIPMENT">Equipment</option>
                 </Select>
-                <Select label="Parent" name="parentResourceId" defaultValue={editing.ParentResourceID || editing.parentResourceId || ''}>
-                  <option value="">None</option>{parents.map((p) => <option key={p.ResourceID} value={p.ResourceID}>{p.ResourceName} ({p.ResourceType})</option>)}
-                </Select>
+                {formType !== 'BUILDING' && (
+                  <Select label="Parent" name="parentResourceId" defaultValue={editing.ParentResourceID || editing.parentResourceId || ''} required>
+                    <option value="">Select parent</option>{parentOptions.map((p) => <option key={p.ResourceID} value={p.ResourceID}>{p.ResourceName} ({p.ResourceType})</option>)}
+                  </Select>
+                )}
               </FieldGrid>
               <FieldGrid>
                 <Input label="Code" name="resourceCode" defaultValue={editing.resourceCode || editing.ResourceCode} required />
@@ -291,7 +303,7 @@ export function ResourceAdminPage() {
               </FieldGrid>
               <Textarea label="Description" name="description" defaultValue={editing.description || editing.Description || ''} />
               <FieldGrid>
-                <Input label="Capacity" name="capacity" type="number" min={1} defaultValue={editing.capacity || editing.Capacity || ''} />
+                {formType === 'ROOM' && <Input label="Capacity" name="capacity" type="number" min={1} required defaultValue={editing.capacity || editing.Capacity || ''} />}
                 <Input label="Location" name="locationDescription" defaultValue={editing.locationDescription || editing.LocationDescription || ''} />
               </FieldGrid>
               <div className="flex gap-4 text-sm"><label className="flex items-center gap-2"><input type="checkbox" name="isAccessible" defaultChecked={editing.isAccessible ?? editing.IsAccessible} /> Accessible</label><label className="flex items-center gap-2"><input type="checkbox" name="isActive" defaultChecked={editing.isActive ?? editing.IsActive ?? true} /> Active</label></div>

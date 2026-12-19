@@ -23,6 +23,10 @@
 | `PUT /api/resources/2/operating-hours` (Mon–Fri 08–18, weekend closed) | 7 rows saved |
 | `PATCH /api/resources/maintenance/1/cancel` | Status → CANCELLED |
 | Room with BUILDING parent / equipment with ROOM parent | accepted; invalid parent types rejected by `validateHierarchy` |
+| EQUIPMENT created/updated with `capacity` | 400 — assets have no capacity (rooms do) |
+| Reservation `startDateTime` in the past | 400 "Reservations cannot start in the past" |
+| `endDateTime <= startDateTime` | 400 zod field error on `endDateTime` |
+| Check-in outside window (before start−30min or after end) | 400 with window explanation |
 
 ## Reservations
 | Scenario | Result |

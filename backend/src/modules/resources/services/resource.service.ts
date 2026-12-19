@@ -50,6 +50,7 @@ export class ResourceService {
 
   async create(input: ResourceInput, createdBy: number) {
     const built = buildResource(input);
+    this.validateCapacityForType(built.resourceType, built.capacity ?? null);
     await this.validateHierarchy(built.resourceType, built.parentResourceId ?? null, null);
     const existing = await resourceRepository.findByCode(built.resourceCode);
     if (existing) throw conflict('Resource code already exists');
@@ -63,6 +64,8 @@ export class ResourceService {
 
     const nextType = input.resourceType ?? existing.ResourceType;
     const nextParent = input.parentResourceId === undefined ? existing.ParentResourceID : input.parentResourceId;
+    const nextCapacity = input.capacity === undefined ? existing.Capacity : input.capacity;
+    this.validateCapacityForType(nextType, nextCapacity ?? null);
     await this.validateHierarchy(nextType, nextParent, resourceId);
 
     await resourceRepository.update(resourceId, input);
@@ -200,6 +203,12 @@ export class ResourceService {
     }
     const [hours, minutes] = value.split(':').map(Number);
     return hours * 60 + minutes;
+  }
+
+  private validateCapacityForType(resourceType: string, capacity: number | null) {
+    if (resourceType === 'EQUIPMENT' && capacity != null) {
+      throw badRequest('Equipment is an individual asset and does not have a capacity; capacity belongs to rooms');
+    }
   }
 
   private async validateHierarchy(resourceType: ResourceRecord['ResourceType'], parentResourceId: number | null, resourceId: number | null) {

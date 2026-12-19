@@ -152,8 +152,15 @@ export class ReservationService {
     if (reservation.UserID !== user.userId && !user.roles.includes('ADMIN') && !user.permissions.includes('checkins.manage')) {
       throw forbidden('You can only check in to your own reservations');
     }
-    if (reservation.Status !== 'APPROVED') {
+    if (reservation.Status !== 'APPROVED' && reservation.Status !== 'CHECKED_IN') {
       throw badRequest(`Reservation must be APPROVED before check-in; current status is ${reservation.Status}`);
+    }
+
+    const now = Date.now();
+    const opensAt = new Date(reservation.StartDateTime).getTime() - 30 * 60 * 1000;
+    const closesAt = new Date(reservation.EndDateTime).getTime();
+    if (now < opensAt || now > closesAt) {
+      throw badRequest('Check-in is only allowed from 30 minutes before the start time until the reservation end time');
     }
 
     const checkInId = await reservationRepository.createCheckIn(reservation.ReservationID, user.userId, input.qrToken ? 'QR' : 'MANUAL', input.notes);
